@@ -22,5 +22,5 @@ On real hardware, the percentage turns out to be between 10% and 20%, so an aver
 | DEVICE | FRAME DROP |
 | ------------- | ------------- |
 | A1000 real HW | 11% - 17%  |
-| Retro USB | 27% - 37% |
-| Genesis USB Adapter | 35% - 45%  |
+| Retro Joystick Adapter v2.0 | 27% - 37% |
+| Genesis Controller USB | 35% - 45%  |

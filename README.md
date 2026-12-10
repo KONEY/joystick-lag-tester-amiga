@@ -1,4 +1,4 @@
-# joystick-lag-tester-amiga
+# Joystick Lag Tester Amiga
 Tests Amiga joystick ports for dropped frames. Works on real hardware but mostly useful to test USB adapter. Vibe coded.
 ---------------------
 As a Kickoff 2 player myself I'm quite concerned about performances of joysticks behind USB adapters, both for emulated environments and online matches.

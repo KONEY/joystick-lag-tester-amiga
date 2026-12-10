@@ -4,7 +4,7 @@
 ;
 ; Full hardware takeover, 320x256 PAL lowres, 4 bitplanes: planes 0-2 hold the
 ; text colour (0-7), plane 3 holds a 1px black drop shadow (down + right).
-; A copper gradient (gradient.s) is written to COLOR00 on every raster line.
+; The copper gradient (gradient.s) is included as-is at the end of the copperlist.
 ; A level 3 (VERTB) interrupt samples the selected port once per frame and
 ; also reads the keyboard from CIA-A. The main loop only redraws the screen.
 ;
@@ -97,10 +97,6 @@ GRAY		equ	2
 RED		equ	3
 YELLOW		equ	4
 
-; --- copper gradient ---
-GRAD_N		equ	(GradientEnd-Gradient)/2
-GRAD_START	equ	$1d		; first raster line; GRAD_START+GRAD_N must be <= 312
-
 	section	code,code
 
 ;------------------------------------------------------------------------------
@@ -182,7 +178,6 @@ start:
 	move.w	d0,cop_bpl3+6
 	swap	d0
 	move.w	d0,cop_bpl3+2
-	bsr	buildgrad
 
 	; screen content before display is enabled
 	bsr	drawstatic
@@ -624,29 +619,6 @@ shadow:
 	movem.l	(sp)+,d0-d7/a0-a1
 	rts
 
-;------------------------------------------------------------------------------
-; buildgrad: fill cop_grad with WAIT + MOVE COLOR00 pairs from Gradient
-;------------------------------------------------------------------------------
-buildgrad:
-	lea	cop_grad,a0
-	lea	Gradient(pc),a1
-	move.w	#GRAD_START,d1
-	move.w	#GRAD_N-1,d0
-.g:	cmp.w	#256,d1
-	bne.s	.n
-	move.l	#$ffdffffe,(a0)+	; wait past line 255
-.n:	move.w	d1,d2
-	lsl.w	#8,d2
-	or.w	#$07,d2
-	move.w	d2,(a0)+
-	move.w	#$fffe,(a0)+
-	move.w	#$0180,(a0)+
-	move.w	(a1)+,(a0)+
-	addq.w	#1,d1
-	dbf	d0,.g
-	move.l	#$fffffffe,(a0)+
-	rts
-
 ; print a table of strings: a4 -> {dc.b col,row,colour,0 / string,0} ..., col=$ff ends
 printtab:
 .n:	moveq	#0,d0
@@ -981,8 +953,6 @@ txt_toggle:	dc.b	"RESULT: KEEP TOGGLING (USE AUTOFIRE)",0
 txt_full:		dc.b	"RESULT: FULL 50 FPS - NO DROPPED FRAMES",0
 txt_drops:	dc.b	"RESULT: DROPPED FRAMES",0
 	even
-	include	"gradient.s"
-GradientEnd:
 
 ;------------------------------------------------------------------------------
 	section	copper,data_c
@@ -1022,8 +992,7 @@ cop_bpl2:
 	dc.w	$00e8,$0000,$00ea,$0000
 cop_bpl3:
 	dc.w	$00ec,$0000,$00ee,$0000
-cop_grad:
-	ds.l	GRAD_N*2+2		; WAIT/MOVE pairs + end, built by buildgrad
+	include	"gradient.s"		; COLOR00 gradient, ends the copperlist
 
 ;------------------------------------------------------------------------------
 	section	planes,bss_c

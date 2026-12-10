@@ -2,54 +2,58 @@
 ; JOYLAGTEST - Amiga joystick port dropped-frame tester
 ; by KONEY 2026
 ;
-; Full hardware takeover, 320x256 PAL lowres, 2 bitplanes.
+; Full hardware takeover, 320x256 PAL lowres, 4 bitplanes: planes 0-2 hold the
+; text colour (0-7), plane 3 holds a 1px black drop shadow (down + right).
+; A copper gradient (gradient.s) is written to COLOR00 on every raster line.
 ; A level 3 (VERTB) interrupt samples the selected port once per frame and
 ; also reads the keyboard from CIA-A. The main loop only redraws the screen.
 ;
-; Assemble: vasmm68k_mot -Fhunkexe -kick1hunks -nosym -o joylagtest.exe joylagtest.s
+; Assemble: vasmm68k_mot -Fhunkexe -kick1hunks -nosym -Isrc -o joylagtest.exe joylagtest.s
 ;==============================================================================
 
 ; --- exec ---
-_LVOSupervisor		equ	-30
-_LVOForbid		equ	-132
-_LVOPermit		equ	-138
+_LVOSupervisor	equ	-30
+_LVOForbid	equ	-132
+_LVOPermit	equ	-138
 _LVOCloseLibrary	equ	-414
-_LVOOpenLibrary		equ	-552
+_LVOOpenLibrary	equ	-552
 AttnFlags		equ	296
 
 ; --- graphics ---
-_LVOOpenFont		equ	-72
-_LVOCloseFont		equ	-78
-_LVOLoadView		equ	-222
-_LVOWaitBlit		equ	-228
-_LVOWaitTOF		equ	-270
-_LVOOwnBlitter		equ	-456
+_LVOOpenFont	equ	-72
+_LVOCloseFont	equ	-78
+_LVOLoadView	equ	-222
+_LVOWaitBlit	equ	-228
+_LVOWaitTOF	equ	-270
+_LVOOwnBlitter	equ	-456
 _LVODisownBlitter	equ	-462
-gb_ActiView		equ	34
-gb_copinit		equ	38
+gb_ActiView	equ	34
+gb_copinit	equ	38
 
 ; --- TextFont ---
 tf_YSize		equ	20
 tf_LoChar		equ	32
 tf_HiChar		equ	33
-tf_CharData		equ	34
+tf_CharData	equ	34
 tf_Modulo		equ	38
-tf_CharLoc		equ	40
+tf_CharLoc	equ	40
 
 ; --- custom chips ---
-CUSTOM			equ	$dff000
-DMACONR			equ	$002
-VHPOSR			equ	$006
-JOY0DAT			equ	$00a
-JOY1DAT			equ	$00c
-INTENAR			equ	$01c
-INTREQR			equ	$01e
-COP1LC			equ	$080
-COPJMP1			equ	$088
-DMACON			equ	$096
-INTENA			equ	$09a
-INTREQ			equ	$09c
-SPR0POS			equ	$140
+CUSTOM		equ	$dff000
+DMACONR		equ	$002
+VHPOSR		equ	$006
+JOY0DAT		equ	$00a
+JOY1DAT		equ	$00c
+POTGOR		equ	$016
+INTENAR		equ	$01c
+INTREQR		equ	$01e
+COP1LC		equ	$080
+COPJMP1		equ	$088
+POTGO		equ	$034
+DMACON		equ	$096
+INTENA		equ	$09a
+INTREQ		equ	$09c
+SPR0POS		equ	$140
 
 ; --- CIA ---
 CIAA_PRA		equ	$bfe001
@@ -59,37 +63,43 @@ CIAA_CRA		equ	$bfee01
 CIAB_PRB		equ	$bfd100
 
 ; --- raw key codes ---
-KEY_ESC			equ	$45
-KEY_F1			equ	$50
-KEY_F2			equ	$51
+KEY_ESC		equ	$45
+KEY_F1		equ	$50
+KEY_F2		equ	$51
 KEY_HELP		equ	$5f
 
 ; --- screen ---
-SCR_W			equ	40		; bytes per line
-SCR_H			equ	256
-PLSIZE			equ	SCR_W*SCR_H
+SCR_W		equ	40		; bytes per line
+SCR_H		equ	256
+PLSIZE		equ	SCR_W*SCR_H
 
 ; --- test parameters ---
-IDLE_FRAMES		equ	25		; no change for this many frames = idle
-SEC_FRAMES		equ	50		; result window (1s PAL)
+IDLE_FRAMES	equ	25		; no change for this many frames = idle
+SEC_FRAMES	equ	50		; result window (1s PAL)
 
 ; --- stats block (longs) ---
 ST_SECCH		equ	0		; changes in last second
 ST_SECREP		equ	4		; same-value (dropped) frames in last second
-ST_TACT			equ	8		; total active frames (inside measured intervals)
-ST_TCH			equ	12		; total changes
-ST_TREP			equ	16		; total same-value (dropped) frames
-ST_H1			equ	20		; interval histogram: 1 frame
-ST_H2			equ	24		; 2 frames
-ST_H3			equ	28		; 3 frames
-ST_H4			equ	32		; 4+ frames
-ST_MIN			equ	36		; min interval (0 = none yet)
-ST_MAX			equ	40		; max interval
-ST_SIZE			equ	44
+ST_TACT		equ	8		; total active frames (inside measured intervals)
+ST_TCH		equ	12		; total changes
+ST_TREP		equ	16		; total same-value (dropped) frames
+ST_H1		equ	20		; interval histogram: 1 frame
+ST_H2		equ	24		; 2 frames
+ST_H3		equ	28		; 3 frames
+ST_H4		equ	32		; 4+ frames
+ST_MIN		equ	36		; min interval (0 = none yet)
+ST_MAX		equ	40		; max interval
+ST_SIZE		equ	44
 
 ; colours
-WHITE			equ	1
-GRAY			equ	2
+WHITE		equ	1
+GRAY		equ	2
+RED		equ	3
+YELLOW		equ	4
+
+; --- copper gradient ---
+GRAD_N		equ	(GradientEnd-Gradient)/2
+GRAD_START	equ	$1d		; first raster line; GRAD_START+GRAD_N must be <= 312
 
 	section	code,code
 
@@ -152,6 +162,9 @@ start:
 .spr:	clr.l	(a0)+
 	dbf	d0,.spr
 
+	; POTGO: drive the POTGOR button pins so the second fire buttons can be read
+	move.w	#$ff00,POTGO(a6)
+
 	; bitplane pointers into copperlist
 	move.l	#plane0,d0
 	move.w	d0,cop_bpl0+6
@@ -161,6 +174,15 @@ start:
 	move.w	d0,cop_bpl1+6
 	swap	d0
 	move.w	d0,cop_bpl1+2
+	move.l	#plane0+PLSIZE*2,d0
+	move.w	d0,cop_bpl2+6
+	swap	d0
+	move.w	d0,cop_bpl2+2
+	move.l	#plane0+PLSIZE*3,d0
+	move.w	d0,cop_bpl3+6
+	swap	d0
+	move.w	d0,cop_bpl3+2
+	bsr	buildgrad
 
 	; screen content before display is enabled
 	bsr	drawstatic
@@ -318,6 +340,22 @@ vblirq:
 	bsr	resetall
 .nokey:
 
+	; ---------- second fire button of active port = reset ----------
+	move.w	POTGOR(a6),d0
+	moveq	#10,d1			; DATLY (mouse port)
+	tst.w	port
+	beq.s	.pb
+	moveq	#14,d1			; DATRY (joystick port)
+.pb:	btst	d1,d0
+	seq	d0			; $ff = pressed (active low)
+	move.b	fire2prev,d2
+	move.b	d0,fire2prev
+	tst.b	d0
+	beq.s	.f2n
+	tst.b	d2
+	bne.s	.f2n			; was already held
+	bsr	resetall
+.f2n:
 	; ---------- joystick ----------
 	bsr	readport		; d1 = state
 	move.b	d1,livestate
@@ -489,20 +527,24 @@ buildfont:
 ; print: a0 = string (0 terminated), d0 = column, d1 = row, d2 = colour
 ;------------------------------------------------------------------------------
 print:
-	movem.l	d0-d6/a0-a3,-(sp)
+	movem.l	d0-d7/a0-a3,-(sp)
 	lea	plane0,a1
 	mulu	#SCR_W*8,d1
 	add.l	d1,a1
 	add.w	d0,a1
 	moveq	#0,d5
 	moveq	#0,d6
+	moveq	#0,d7
 	btst	#0,d2
 	beq.s	.c0
 	moveq	#-1,d5
 .c0:	btst	#1,d2
 	beq.s	.c1
 	moveq	#-1,d6
-.c1:	lea	fonttab,a3
+.c1:	btst	#2,d2
+	beq.s	.c2
+	moveq	#-1,d7
+.c2:	lea	fonttab,a3
 .ch:	moveq	#0,d3
 	move.b	(a0)+,d3
 	beq.s	.done
@@ -513,13 +555,96 @@ print:
 	move.b	d3,d0
 	and.b	d5,d0
 	move.b	d0,(a1)
-	and.b	d6,d3
-	move.b	d3,PLSIZE(a1)
+	move.b	d3,d0
+	and.b	d6,d0
+	move.b	d0,PLSIZE(a1)
+	and.b	d7,d3
+	move.b	d3,PLSIZE*2(a1)
 	lea	SCR_W(a1),a1
 	dbf	d4,.row
 	lea	-SCR_W*8+1(a1),a1
 	bra.s	.ch
-.done:	movem.l	(sp)+,d0-d6/a0-a3
+.done:	move.l	a0,d2
+	sub.l	32(sp),d2
+	subq.l	#1,d2			; string length
+	beq.s	.nos
+	movem.l	(sp),d0-d1		; original column, row
+	bsr	shadow
+.nos:	movem.l	(sp)+,d0-d7/a0-a3
+	rts
+
+;------------------------------------------------------------------------------
+; shadow: d0 = column, d1 = row, d2 = length in chars. Recomputes plane 3
+; (1px down + 1px right shadow of planes 0-2) for the touched area.
+; shadow(y,x) = (m(y-1,x) >> 1) | ((m(y-1,x-1) & 1) << 7)
+;------------------------------------------------------------------------------
+shadow:
+	movem.l	d0-d7/a0-a1,-(sp)
+	move.w	d0,d3			; first byte column
+	add.w	d2,d0			; last = col+len, clipped to SCR_W-1
+	cmp.w	#SCR_W-1,d0
+	bls.s	.xl
+	moveq	#SCR_W-1,d0
+.xl:	sub.w	d3,d0			; byte count-1
+	lsl.w	#3,d1			; first line
+	move.w	d1,d4
+	addq.w	#8,d4			; last line, clipped to SCR_H-1
+	cmp.w	#SCR_H-1,d4
+	bls.s	.yl
+	move.w	#SCR_H-1,d4
+.yl:	tst.w	d1
+	bne.s	.y0
+	moveq	#1,d1			; line 0 has no line above
+.y0:	sub.w	d1,d4			; line count-1
+	mulu	#SCR_W,d1
+	lea	plane0,a0
+	add.l	d1,a0
+	add.w	d3,a0
+.line:	moveq	#0,d5			; carried previous byte
+	tst.w	d3
+	beq.s	.nc
+	move.b	-SCR_W-1(a0),d5
+	or.b	PLSIZE-SCR_W-1(a0),d5
+	or.b	PLSIZE*2-SCR_W-1(a0),d5
+.nc:	move.w	d0,d6
+	move.l	a0,a1
+.x:	move.b	-SCR_W(a1),d7
+	or.b	PLSIZE-SCR_W(a1),d7
+	or.b	PLSIZE*2-SCR_W(a1),d7
+	move.b	d7,d2
+	lsr.b	#1,d2
+	lsl.b	#7,d5			; bit 0 of previous byte -> bit 7
+	or.b	d5,d2
+	move.b	d2,PLSIZE*3(a1)
+	move.b	d7,d5
+	addq.l	#1,a1
+	dbf	d6,.x
+	lea	SCR_W(a0),a0
+	dbf	d4,.line
+	movem.l	(sp)+,d0-d7/a0-a1
+	rts
+
+;------------------------------------------------------------------------------
+; buildgrad: fill cop_grad with WAIT + MOVE COLOR00 pairs from Gradient
+;------------------------------------------------------------------------------
+buildgrad:
+	lea	cop_grad,a0
+	lea	Gradient(pc),a1
+	move.w	#GRAD_START,d1
+	move.w	#GRAD_N-1,d0
+.g:	cmp.w	#256,d1
+	bne.s	.n
+	move.l	#$ffdffffe,(a0)+	; wait past line 255
+.n:	move.w	d1,d2
+	lsl.w	#8,d2
+	or.w	#$07,d2
+	move.w	d2,(a0)+
+	move.w	#$fffe,(a0)+
+	move.w	#$0180,(a0)+
+	move.w	(a1)+,(a0)+
+	addq.w	#1,d1
+	dbf	d0,.g
+	move.l	#$fffffffe,(a0)+
 	rts
 
 ; print a table of strings: a4 -> {dc.b col,row,colour,0 / string,0} ..., col=$ff ends
@@ -677,14 +802,24 @@ drawresults:
 	sub.l	d2,d0
 	sub.l	d3,d0			; *1000
 	bsr	div32u
-.nr:	divu	#10,d0
+.nr:	moveq	#YELLOW,d5		; colour by permille
+	cmp.l	#150,d0
+	bls.s	.cd
+	moveq	#WHITE,d5
+	cmp.l	#310,d0
+	bls.s	.cd
+	moveq	#GRAY,d5
+	cmp.l	#420,d0
+	bls.s	.cd
+	moveq	#RED,d5
+.cd:	divu	#10,d0
 	move.l	d0,d4
 	and.l	#$ffff,d0
 	bsr	utoa8
 	lea	numbuf+2,a0		; 6 digits: cols VALCOL-1..
 	moveq	#VALCOL-1,d0
 	moveq	#ROW_RATE,d1
-	moveq	#WHITE,d2
+	move.l	d5,d2
 	bsr	print
 	swap	d4
 	add.b	#'0',d4
@@ -766,28 +901,28 @@ printnumat:			; d0 value, d1 row, d3 column
 ;------------------------------------------------------------------------------
 ; data
 ;------------------------------------------------------------------------------
-gfxname:	dc.b	"graphics.library",0
+gfxname:		dc.b	"graphics.library",0
 topazname:	dc.b	"topaz.font",0
 	even
 topazattr:	dc.l	topazname
 		dc.w	8
 		dc.b	0,0
 
-pow10:	dc.l	10000000,1000000,100000,10000,1000,100,10,1
+pow10:		dc.l	10000000,1000000,100000,10000,1000,100,10,1
 
-ROW_PORT	equ	4
+ROW_PORT		equ	4
 ROW_STATUS	equ	5
-ROW_INPUT	equ	6
-ROW_SECCH	equ	9
+ROW_INPUT		equ	6
+ROW_SECCH		equ	9
 ROW_SECREP	equ	10
-ROW_TACT	equ	13
+ROW_TACT		equ	13
 ROW_TCH		equ	14
-ROW_TREP	equ	15
-ROW_RATE	equ	16
+ROW_TREP		equ	15
+ROW_RATE		equ	16
 ROW_MIN		equ	17
 ROW_MAX		equ	18
-ROW_HIST1	equ	21
-ROW_HIST2	equ	22
+ROW_HIST1		equ	21
+ROW_HIST2		equ	22
 ROW_RESULT	equ	24
 
 ;		col,row,colour,pad,"text",0
@@ -815,6 +950,7 @@ statictab:
 	dc.b	0,26,GRAY,0,"USE MOUSE. 50 CHANGES/S = FULL 50FPS.",0
 	dc.b	0,27,GRAY,0,"SAME VALUE ON 2 ACTIVE FRAMES = DROPPED.",0
 	dc.b	0,28,GRAY,0,"IDLE AFTER 0.5S WITHOUT CHANGES.",0
+	dc.b	0,29,GRAY,0,"FIRE 2 OF ACTIVE PORT ALSO RESETS.",0
 	dc.b	0,30,WHITE,0,"F1",0
 	dc.b	3,30,GRAY,0,"PORT1",0
 	dc.b	10,30,WHITE,0,"F2",0
@@ -837,19 +973,21 @@ livetab:
 txt_port1:	dc.b	"1 (MOUSE PORT)   ",0
 txt_port2:	dc.b	"2 (JOYSTICK PORT)",0
 txt_active:	dc.b	"ACTIVE",0
-txt_idle:	dc.b	"IDLE  ",0
-txt_dash:	dc.b	"       -",0
+txt_idle:		dc.b	"IDLE  ",0
+txt_dash:		dc.b	"       -",0
 txt_blank:	dc.b	"                                        ",0
-txt_wait:	dc.b	"RESULT: WAITING FOR INPUT",0
+txt_wait:		dc.b	"RESULT: WAITING FOR INPUT",0
 txt_toggle:	dc.b	"RESULT: KEEP TOGGLING (USE AUTOFIRE)",0
-txt_full:	dc.b	"RESULT: FULL 50 FPS - NO DROPPED FRAMES",0
+txt_full:		dc.b	"RESULT: FULL 50 FPS - NO DROPPED FRAMES",0
 txt_drops:	dc.b	"RESULT: DROPPED FRAMES",0
 	even
+	include	"gradient.s"
+GradientEnd:
 
 ;------------------------------------------------------------------------------
 	section	copper,data_c
 copper:
-	dc.w	$0100,$2200
+	dc.w	$0100,$4200
 	dc.w	$0102,$0000
 	dc.w	$0104,$0000
 	dc.w	$0106,$0000
@@ -860,29 +998,46 @@ copper:
 	dc.w	$0090,$2cc1
 	dc.w	$0092,$0038
 	dc.w	$0094,$00d0
-	dc.w	$0180,$0345
+	dc.w	$0180,$0000
 	dc.w	$0182,$0fff
 	dc.w	$0184,$0999
-	dc.w	$0186,$0fff
+	dc.w	$0186,$0f00
+	dc.w	$0188,$0ff0
+	dc.w	$018a,$0fff
+	dc.w	$018c,$0fff
+	dc.w	$018e,$0fff
+	dc.w	$0190,$0000
+	dc.w	$0192,$0fff
+	dc.w	$0194,$0999
+	dc.w	$0196,$0f00
+	dc.w	$0198,$0ff0
+	dc.w	$019a,$0fff
+	dc.w	$019c,$0fff
+	dc.w	$019e,$0fff
 cop_bpl0:
 	dc.w	$00e0,$0000,$00e2,$0000
 cop_bpl1:
 	dc.w	$00e4,$0000,$00e6,$0000
-	dc.w	$ffff,$fffe
+cop_bpl2:
+	dc.w	$00e8,$0000,$00ea,$0000
+cop_bpl3:
+	dc.w	$00ec,$0000,$00ee,$0000
+cop_grad:
+	ds.l	GRAD_N*2+2		; WAIT/MOVE pairs + end, built by buildgrad
 
 ;------------------------------------------------------------------------------
 	section	planes,bss_c
-plane0:	ds.b	PLSIZE*2
+plane0:	ds.b	PLSIZE*4
 
 ;------------------------------------------------------------------------------
 	section	vars,bss
-execbase:	ds.l	1
-gfxbase:	ds.l	1
-fontptr:	ds.l	1
-vbrbase:	ds.l	1
-oldview:	ds.l	1
+execbase:		ds.l	1
+gfxbase:		ds.l	1
+fontptr:		ds.l	1
+vbrbase:		ds.l	1
+oldview:		ds.l	1
 oldvec:		ds.l	1
-framecnt:	ds.l	1
+framecnt:		ds.l	1
 stats:		ds.b	ST_SIZE
 snap:		ds.b	ST_SIZE
 olddma:		ds.w	1
@@ -891,13 +1046,14 @@ port:		ds.w	1
 since:		ds.w	1
 tick:		ds.w	1
 secactive:	ds.w	1
-quitflag:	ds.w	1
+quitflag:		ds.w	1
 redrawflag:	ds.w	1
 newresflag:	ds.w	1
 drawnstatus:	ds.w	1
 drawnlive:	ds.w	1
 prevstate:	ds.b	1
 livestate:	ds.b	1
+fire2prev:	ds.b	1
 numbuf:		ds.b	10
-ratebuf:	ds.b	4
-fonttab:	ds.b	256*8
+ratebuf:		ds.b	4
+fonttab:		ds.b	256*8

@@ -3,8 +3,8 @@ BUILD := build
 
 all: $(BUILD)/joylagtest.adf
 
-$(BUILD)/joylagtest.exe: src/joylagtest.s | $(BUILD)
-	$(VASM) -Fhunkexe -kick1hunks -nosym -m68000 -quiet -o $@ $<
+$(BUILD)/joylagtest.exe: src/joylagtest.s src/gradient.s | $(BUILD)
+	$(VASM) -Fhunkexe -kick1hunks -nosym -m68000 -Isrc -quiet -o $@ $<
 
 $(BUILD)/startup-sequence: | $(BUILD)
 	printf 'joylagtest.exe\n' > $@

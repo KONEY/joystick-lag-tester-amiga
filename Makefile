@@ -6,11 +6,17 @@ all: $(BUILD)/joylagtest.adf
 $(BUILD)/joylagtest.exe: src/joylagtest.s src/gradient.s | $(BUILD)
 	$(VASM) -Fhunkexe -kick1hunks -nosym -m68000 -Isrc -quiet -o $@ $<
 
-$(BUILD)/startup-sequence: | $(BUILD)
-	printf 'joylagtest.exe\n' > $@
+$(BUILD)/type: src/type.s | $(BUILD)
+	$(VASM) -Fhunkexe -kick1hunks -nosym -m68000 -quiet -o $@ $<
 
-$(BUILD)/joylagtest.adf: $(BUILD)/joylagtest.exe $(BUILD)/startup-sequence README.md tools/mkadf.py
-	python3 tools/mkadf.py $@ --label JOYLAGTEST $(BUILD)/joylagtest.exe:joylagtest.exe $(BUILD)/startup-sequence:s/startup-sequence README.md:README.md
+$(BUILD)/pause: src/pause.s | $(BUILD)
+	$(VASM) -Fhunkexe -kick1hunks -nosym -m68000 -quiet -o $@ $<
+
+$(BUILD)/startup-sequence: Makefile | $(BUILD)
+	printf 'Type README.md\nPause\njoylagtest.exe\n' > $@
+
+$(BUILD)/joylagtest.adf: $(BUILD)/joylagtest.exe $(BUILD)/type $(BUILD)/pause $(BUILD)/startup-sequence README.md tools/mkadf.py
+	python3 tools/mkadf.py $@ --label JOYLAGTEST $(BUILD)/joylagtest.exe:joylagtest.exe $(BUILD)/type:c/Type $(BUILD)/pause:c/Pause $(BUILD)/startup-sequence:s/startup-sequence README.md:README.md
 	python3 tools/mkadf.py --check $@
 
 $(BUILD):

@@ -6,7 +6,7 @@ As a Kickoff 2 player myself I'm quite concerned about performances of joysticks
 There are plenty of testers for USB controllers which measure lag and FPS but none of them really shows the picture of how it translates to the real 50 FPS game itself.
 
 This tool performs the test in an empirical way: read directions and button changes @50fps and consider a frame dropped if all values are the same from the frame before. In games like Kickoff 2 this is crucial: the outcome of a movement polled with a one frame delay can be a ball shot in a completely different direction and therefore a missed goal.
-By using it I finally figured out which of my USB adapters performed best.
+By using it, I finally figured out which of my USB adapters performed best!
 
 ![Lag Tester Amiga](https://github.com/KONEY/joystick-lag-tester-amiga/blob/main/joylagtest_002.png?raw=true)
 
@@ -21,6 +21,6 @@ On real hardware, the percentage turns out to be between 10% and 20%, so an aver
 ### Recorded performances
 | DEVICE | FRAME DROP |
 | ------------- | ------------- |
-| A1000 real HW | 11% - 17%  |
+| A1000 real HW | 10% - 12%  |
 | Retro Joystick Adapter v2.0 | 27% - 37% |
 | Genesis Controller USB | 35% - 45%  |

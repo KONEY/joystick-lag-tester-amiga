@@ -24,3 +24,4 @@ On real hardware, the percentage turns out to be between 10% and 20%, so an aver
 | A1000 real HW | 10% - 12%  |
 | Retro Joystick Adapter v2.0 | 27% - 37% |
 | Genesis Controller USB | 35% - 45%  |
+| (S)NES/Atari_USB | 25% - 35%  |

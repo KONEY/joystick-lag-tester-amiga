@@ -1,6 +1,7 @@
 # Pushing a tag like v1.0 publishes a GitHub release with the committed
-# build/joylagtest.zip (ADF, exe, README, link to the repo). Run "make"
-# and commit the zip before tagging.
+# build/joylagtest.zip (ADF, exe, README, screenshot, link to the repo),
+# attached as AMIGA_joylagtest_v1.0.zip. Run "make" and commit the zip before
+# tagging.
 name: release
 on:
   push:
@@ -12,8 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cp build/joylagtest.zip "AMIGA_joylagtest_${GITHUB_REF_NAME}.zip"
       - uses: softprops/action-gh-release@v2
         with:
-          files: build/joylagtest.zip
+          files: AMIGA_joylagtest_${{ github.ref_name }}.zip
           fail_on_unmatched_files: true
           generate_release_notes: true

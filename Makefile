@@ -1,7 +1,10 @@
 VASM  ?= vasmm68k_mot
 BUILD := build
 
-all: $(BUILD)/joylagtest.adf
+all: $(BUILD)/joylagtest.zip
+
+# The Windows shortcut to the repo that goes in the release zip
+LINK := KONEY-joystick-lag-tester-amiga- Tests Amiga joystick ports for dropped frames.url
 
 $(BUILD)/joylagtest.exe: src/joylagtest.s src/gradient.s | $(BUILD)
 	$(VASM) -Fhunkexe -kick1hunks -nosym -m68000 -Isrc -quiet -o $@ $<
@@ -18,6 +21,11 @@ $(BUILD)/startup-sequence: Makefile | $(BUILD)
 $(BUILD)/joylagtest.adf: $(BUILD)/joylagtest.exe $(BUILD)/type $(BUILD)/pause $(BUILD)/startup-sequence README.md tools/mkadf.py
 	python3 tools/mkadf.py $@ --label JOYLAGTEST $(BUILD)/joylagtest.exe:joylagtest.exe $(BUILD)/type:c/Type $(BUILD)/pause:c/Pause $(BUILD)/startup-sequence:s/startup-sequence README.md:README.md
 	python3 tools/mkadf.py --check $@
+
+# The release download: ADF, exe, README and the link to the repo
+$(BUILD)/joylagtest.zip: $(BUILD)/joylagtest.adf $(BUILD)/joylagtest.exe README.md $(subst $(eval) ,\ ,$(LINK))
+	rm -f $@
+	python3 -m zipfile -c $@ $(BUILD)/joylagtest.adf $(BUILD)/joylagtest.exe README.md "$(LINK)"
 
 $(BUILD):
 	mkdir -p $@
